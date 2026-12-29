@@ -31,6 +31,52 @@ def stamp_rawviewer_export_drag(mime_data: QMimeData) -> None:
     mime_data.setData(RAWVIEWER_INTERNAL_FILE_DRAG_MIME, b"1")
 
 
+_DRAG_CARD_SIZE = 120
+_DRAG_STACK_MAX = 3
+
+
+def _build_drag_preview(pixmaps: list[QPixmap | None], total: int) -> QPixmap:
+    """Fan up to 3 thumbnails (first one on top); add a "+total" badge when more than 3 are dragged."""
+    cards = pixmaps[:_DRAG_STACK_MAX]
+    step = 14
+    size = _DRAG_CARD_SIZE
+    extent = size + step * (len(cards) - 1)
+    canvas = QPixmap(extent, extent)
+    canvas.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(canvas)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    # Paint back to front so the dragged tile ends up on top.
+    for idx in range(len(cards) - 1, -1, -1):
+        px = cards[idx]
+        offset = step * (len(cards) - 1 - idx)
+        if px is not None and not px.isNull():
+            scaled = px.scaled(
+                size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+        else:
+            scaled = QPixmap(size, size)
+            scaled.fill(QColor(90, 90, 90))
+        x = offset + (size - scaled.width()) // 2
+        y = offset + (size - scaled.height()) // 2
+        painter.drawPixmap(x, y, scaled)
+        painter.setPen(QPen(QColor(255, 255, 255, 200), 2))
+        painter.drawRect(x, y, scaled.width(), scaled.height())
+    if total > _DRAG_STACK_MAX:
+        text = f"+{total}"
+        metrics = painter.fontMetrics()
+        w = metrics.horizontalAdvance(text) + 14
+        h = metrics.height() + 6
+        badge = QRectF(extent - w - 2, extent - h - 2, w, h)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 210))
+        painter.drawRoundedRect(badge, h / 2, h / 2)
+        painter.setPen(QColor(255, 255, 255))
+        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
+    painter.end()
+    return canvas
+
+
 def is_rawviewer_export_drag(mime_data) -> bool:
     try:
         return mime_data is not None and mime_data.hasFormat(RAWVIEWER_INTERNAL_FILE_DRAG_MIME)
@@ -153,7 +199,15 @@ class ThumbnailLabel(QLabel):
         drag.setMimeData(mime_data)
 
         px = self.pixmap()
-        if px and not px.isNull():
+        if len(drag_paths) > 1:
+            cards: list[QPixmap | None] = [px]
+            cache = getattr(self.parent(), "_thumbnail_cache", None)
+            for extra in [p for p in drag_paths if p != self.file_path][: _DRAG_STACK_MAX - 1]:
+                cards.append(cache.get((extra, "__base__")) if cache is not None else None)
+            drag_px = _build_drag_preview(cards, len(drag_paths))
+            drag.setPixmap(drag_px)
+            drag.setHotSpot(QPoint(drag_px.width() // 2, drag_px.height() // 2))
+        elif px and not px.isNull():
             drag_px = px.scaled(
                 120, 120, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
             )
