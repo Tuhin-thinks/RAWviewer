@@ -7,7 +7,7 @@
 
 [project]
 name = "rawviewer"
-version = "3.1.1"
+version = "3.1.2"
 description = "RAWviewer - Professional RAW Image Viewer with Semantic Search"
 # Supported interpreter range. Code must run on the floor (3.10): no PEP 695
 # `type` aliases, no PEP 701 f-string nesting, no 3.12-only stdlib calls.
