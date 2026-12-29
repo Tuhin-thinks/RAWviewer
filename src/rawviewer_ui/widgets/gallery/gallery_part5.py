@@ -322,6 +322,10 @@ class GalleryPart5:
                                         pass
                                     return
                                 _w._press_on_check = False
+                                # Arm the drag: this override replaces ThumbnailLabel.mousePressEvent,
+                                # so without it mouseMoveEvent never starts a drag from the grid.
+                                _w._drag_start_pos = e.position().toPoint()
+                                _w._drag_started = False
                                 mods = (
                                     pv._gallery_event_modifiers(e)
                                     if hasattr(pv, "_gallery_event_modifiers")
